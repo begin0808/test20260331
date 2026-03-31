@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>五子棋 - 精準座標全頁版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --board-bg: #e3c18d;
+            --line-color: #5d4037;
+            --coord-color: #5d4037;
+        }
+        body {
+            background-color: #f3f4f6;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+            font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            box-sizing: border-box;
+        }
+        #game-container {
+            max-width: 650px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            height: auto;
+        }
+        
+        /* 棋盤主容器 */
+        .board-layout {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background-color: var(--board-bg);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            border-radius: 4px;
+            /* 為四周預留座標空間 */
+            padding: 30px 20px 40px 40px; 
+            box-sizing: border-box;
+        }
+
+        /* 座標容器 */
+        .coords-container {
+            position: absolute;
+            pointer-events: none;
+            font-size: 13px;
+            font-weight: bold;
+            color: var(--coord-color);
+        }
+
+        /* 數字座標區域 (左側) */
+        #coords-y {
+            top: 30px;
+            left: 0;
+            bottom: 40px;
+            width: 40px;
+        }
+
+        /* 字母座標區域 (下方) */
+        #coords-x {
+            left: 40px;
+            right: 20px;
+            bottom: 0;
+            height: 40px;
+        }
+
+        .coord-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #board-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        #board {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            cursor: pointer;
+            touch-action: none;
+        }
+
+        /* 網格線層 */
+        .board-grid-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            margin: calc(100% / 15 / 2); 
+            display: grid;
+            grid-template-columns: repeat(14, 1fr);
+            grid-template-rows: repeat(14, 1fr);
+            pointer-events: none;
+        }
+        .grid-cell {
+            border-right: 1px solid var(--line-color);
+            border-bottom: 1px solid var(--line-color);
+        }
+        .board-grid-lines::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border-left: 1px solid var(--line-color);
+            border-top: 1px solid var(--line-color);
+            pointer-events: none;
+        }
+
+        .piece {
+            position: absolute;
+            width: 6.2%;
+            height: 6.2%;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 1px 2px 4px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .piece.black {
+            background: radial-gradient(circle at 30% 30%, #444, #000);
+        }
+        .piece.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #ccc);
+            box-shadow: 1px 2px 4px rgba(0,0,0,0.15);
+        }
+        .last-move-indicator {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: #ff4444;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 11;
+            pointer-events: none;
+        }
+        .star-point {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: var(--line-color);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-3xl font-bold text-gray-800 tracking-tight">五子棋</h1>
+        <div id="status" class="bg-white px-4 py-2 rounded-full shadow-sm font-medium flex items-center">
+            <span id="turn-indicator" class="w-3 h-3 rounded-full mr-2 bg-black"></span>
+            <span id="turn-text">黑方落子</span>
+        </div>
+    </div>
+
+    <div class="board-layout">
+        <div class="coords-container" id="coords-y"></div>
+        <div id="board-wrapper">
+            <div id="board">
+                <div class="board-grid-lines" id="grid-container"></div>
+                <div id="stars-layer"></div>
+                <div id="pieces-layer" class="absolute inset-0 pointer-events-none"></div>
+                <div id="marker-layer" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+        </div>
+        <div class="coords-container" id="coords-x"></div>
+    </div>
+
+    <div class="mt-8 flex gap-4">
+        <button id="undo-btn" class="flex-1 bg-white border border-gray-300 hover:bg-gray-50 active:scale-95 text-gray-700 font-bold py-3 px-6 rounded-xl transition shadow-sm">
+            悔棋
+        </button>
+        <button id="reset-btn" class="flex-1 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-3 px-6 rounded-xl transition shadow-md">
+            重新開始
+        </button>
+    </div>
+
+    <div class="mt-6 text-sm text-gray-400 text-center">
+        規則：自由規則 · $15 \times 15$ 棋盤
+    </div>
+</div>
+
+<div id="winner-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+    <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl">
+        <div id="winner-icon" class="w-20 h-20 mx-auto mb-4 rounded-full border-4 shadow-inner"></div>
+        <h2 id="winner-msg" class="text-2xl font-bold mb-6 text-gray-800"></h2>
+        <button id="modal-reset-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition shadow-lg">
+            再玩一局
+        </button>
+    </div>
+</div>
+
+<script>
+    const BOARD_SIZE = 15;
+    const boardElement = document.getElementById('board');
+    const gridContainer = document.getElementById('grid-container');
+    const piecesLayer = document.getElementById('pieces-layer');
+    const markerLayer = document.getElementById('marker-layer');
+    const starsLayer = document.getElementById('stars-layer');
+    const coordsX = document.getElementById('coords-x');
+    const coordsY = document.getElementById('coords-y');
+    const turnText = document.getElementById('turn-text');
+    const turnIndicator = document.getElementById('turn-indicator');
+    const undoBtn = document.getElementById('undo-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const modalResetBtn = document.getElementById('modal-reset-btn');
+    const winnerModal = document.getElementById('winner-modal');
+    const winnerMsg = document.getElementById('winner-msg');
+    const winnerIcon = document.getElementById('winner-icon');
+
+    let board = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(null));
+    let currentPlayer = 'black';
+    let moveHistory = [];
+    let isGameOver = false;
+
+    function initBoardUI() {
+        const letters = "ABCDEFGHIJKLMNO";
+        coordsX.innerHTML = '';
+        coordsY.innerHTML = '';
+
+        for (let i = 0; i < BOARD_SIZE; i++) {
+            const pos = getPercentagePos(i, i);
+            const xLabel = document.createElement('div');
+            xLabel.className = 'coord-label';
+            xLabel.textContent = letters[i];
+            xLabel.style.left = pos.x;
+            xLabel.style.top = '50%';
+            coordsX.appendChild(xLabel);
+
+            const yLabel = document.createElement('div');
+            yLabel.className = 'coord-label';
+            yLabel.textContent = i + 1;
+            yLabel.style.left = '50%';
+            const yPos = getPercentagePos(BOARD_SIZE - 1 - i, 0);
+            yLabel.style.top = yPos.y;
+            coordsY.appendChild(yLabel);
+        }
+
+        gridContainer.innerHTML = '';
+        for (let i = 0; i < (BOARD_SIZE - 1) * (BOARD_SIZE - 1); i++) {
+            const cell = document.createElement('div');
+            cell.className = 'grid-cell';
+            gridContainer.appendChild(cell);
+        }
+
+        starsLayer.innerHTML = '';
+        const stars = [[3,3], [3,11], [7,7], [11,3], [11,11]];
+        stars.forEach(([r, c]) => {
+            const star = document.createElement('div');
+            star.className = 'star-point';
+            const pos = getPercentagePos(r, c);
+            star.style.left = pos.x;
+            star.style.top = pos.y;
+            starsLayer.appendChild(star);
+        });
+    }
+
+    function getPercentagePos(row, col) {
+        const step = 100 / BOARD_SIZE;
+        const x = (col * step) + (step / 2);
+        const y = (row * step) + (step / 2);
+        return { x: `${x}%`, y: `${y}%` };
+    }
+
+    boardElement.addEventListener('mousedown', (e) => {
+        if (isGameOver) return;
+        const rect = boardElement.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+        const step = rect.width / BOARD_SIZE;
+        const col = Math.floor(mouseX / step);
+        const row = Math.floor(mouseY / step);
+
+        if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE) {
+            placePiece(row, col);
+        }
+    });
+
+    function placePiece(row, col) {
+        if (board[row][col] !== null) return;
+        board[row][col] = currentPlayer;
+        moveHistory.push({ row, col, player: currentPlayer });
+        renderPieces();
+        
+        if (checkWin(row, col, currentPlayer)) {
+            setTimeout(() => {
+                showWinner(currentPlayer);
+                isGameOver = true;
+            }, 100);
+        } else if (moveHistory.length === BOARD_SIZE * BOARD_SIZE) {
+            showWinner('draw');
+            isGameOver = true;
+        } else {
+            currentPlayer = currentPlayer === 'black' ? 'white' : 'black';
+            updateTurnUI();
+        }
+    }
+
+    function renderPieces() {
+        piecesLayer.innerHTML = '';
+        markerLayer.innerHTML = '';
+        moveHistory.forEach((move, index) => {
+            const pos = getPercentagePos(move.row, move.col);
+            const piece = document.createElement('div');
+            piece.className = `piece ${move.player}`;
+            piece.style.left = pos.x;
+            piece.style.top = pos.y;
+            piecesLayer.appendChild(piece);
+            if (index === moveHistory.length - 1) {
+                const marker = document.createElement('div');
+                marker.className = 'last-move-indicator';
+                marker.style.left = pos.x;
+                marker.style.top = pos.y;
+                markerLayer.appendChild(marker);
+            }
+        });
+    }
+
+    function updateTurnUI() {
+        turnIndicator.className = `w-3 h-3 rounded-full mr-2 ${currentPlayer === 'black' ? 'bg-black' : 'bg-gray-200'}`;
+        turnText.textContent = currentPlayer === 'black' ? '黑方落子' : '白方落子';
+    }
+
+    function checkWin(row, col, player) {
+        const directions = [[0, 1], [1, 0], [1, 1], [1, -1]];
+        for (let [dr, dc] of directions) {
+            let count = 1;
+            for (let i = 1; i < 5; i++) {
+                const r = row + dr * i, c = col + dc * i;
+                if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) count++;
+                else break;
+            }
+            for (let i = 1; i < 5; i++) {
+                const r = row - dr * i, c = col - dc * i;
+                if (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && board[r][c] === player) count++;
+                else break;
+            }
+            if (count >= 5) return true;
+        }
+        return false;
+    }
+
+    function showWinner(player) {
+        winnerModal.classList.remove('hidden');
+        if (player === 'draw') {
+            winnerMsg.textContent = '雙方和局！';
+            winnerIcon.className = 'w-20 h-20 mx-auto mb-4 rounded-full border-4 border-gray-300 bg-gray-100';
+        } else {
+            winnerMsg.textContent = `${player === 'black' ? '黑方' : '白方'} 獲得勝利！`;
+            winnerIcon.className = `w-20 h-20 mx-auto mb-4 rounded-full border-4 ${player === 'black' ? 'bg-black border-gray-800' : 'bg-white border-gray-200'}`;
+        }
+    }
+
+    undoBtn.addEventListener('click', () => {
+        if (moveHistory.length === 0 || isGameOver) return;
+        const lastMove = moveHistory.pop();
+        board[lastMove.row][lastMove.col] = null;
+        currentPlayer = lastMove.player;
+        renderPieces();
+        updateTurnUI();
+    });
+
+    function resetGame() {
+        board = Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(null));
+        moveHistory = [];
+        currentPlayer = 'black';
+        isGameOver = false;
+        winnerModal.classList.add('hidden');
+        renderPieces();
+        updateTurnUI();
+    }
+
+    resetBtn.addEventListener('click', resetGame);
+    modalResetBtn.addEventListener('click', resetGame);
+    window.onload = initBoardUI;
+</script>
+
+</body>
+</html>
